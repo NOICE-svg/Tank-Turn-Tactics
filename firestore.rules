@@ -75,7 +75,8 @@ service cloud.firestore {
         && request.resource.data.authorName.size() <= 24
         && request.resource.data.text is string
         && request.resource.data.text.size() > 0
-        && request.resource.data.text.size() <= 300;
+        && request.resource.data.text.size() <= 300
+        && request.resource.data.createdAt is timestamp;
       allow update, delete: if false;
     }
   }

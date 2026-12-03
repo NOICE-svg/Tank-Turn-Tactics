@@ -14,6 +14,7 @@ import {
   updateProfile,
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 import {
+  addDoc,
   collection,
   doc,
   getDoc,
@@ -24,7 +25,6 @@ import {
   query,
   runTransaction,
   serverTimestamp,
-  setDoc,
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
 const $ = (selector) => document.querySelector(selector);
@@ -176,10 +176,6 @@ function makePlayer(user, name, room) {
     alive: true,
     peaceVoted: false,
   };
-}
-
-function chatReference(roomId) {
-  return doc(collection(db, "rooms", roomId, "chat"));
 }
 
 function chatData(text) {
@@ -1049,7 +1045,7 @@ async function sendChatMessage(event) {
   const button = $("#chat-send-button");
   button.disabled = true;
   try {
-    await setDoc(chatReference(currentRoomId), chatData(text));
+    await addDoc(collection(db, "rooms", currentRoomId, "chat"), chatData(text));
     input.value = "";
   } catch (error) {
     toast(error?.code === "permission-denied"
