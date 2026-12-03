@@ -131,6 +131,7 @@ input:disabled { color: var(--quiet); }
 .board-cell { position: relative; display: flex; min-width: 0; min-height: 0; align-items: center; justify-content: center; padding: 0; overflow: hidden; border: 1px solid #2a384b; border-radius: 1px; background: #1c293a; color: var(--ink); cursor: crosshair; transition: background .14s, border-color .14s, transform .14s; }
 .board-cell:hover { z-index: 1; border-color: #8796aa; transform: scale(1.05); }
 .board-cell.in-range { background: #c7f36b10; border-color: #9dbd5c; }
+.board-cell.in-range::after { position: absolute; right: 2px; bottom: 2px; width: 4px; height: 4px; border: 1px solid #d5ef91; border-radius: 50%; content: ""; pointer-events: none; }
 .board-cell.move-range { background: #70a5ff12; border-color: #6189c2; }
 .board-cell.selected-cell { outline: 2px solid var(--lime); outline-offset: -2px; }
 .tile-player { display: flex; width: 100%; height: 100%; flex-direction: column; align-items: center; justify-content: center; gap: 3px; overflow: hidden; border: 1px solid #ffffff20; color: #111827; text-align: center; }
@@ -183,6 +184,15 @@ input:disabled { color: var(--quiet); }
 .news-live { padding: 4px 6px; border: 1px solid #a87d45; color: #f1c47b; font: 8px var(--mono); letter-spacing: .08em; }
 .news-subtitle { margin: 7px 17px 0; color: #a89c83; font-size: 10px; }
 .news-feed { display: grid; align-content: start; gap: 0; flex: 1; max-height: 465px; padding: 7px 17px; overflow-y: auto; }
+.chat-feed { display: flex; min-height: 0; flex: 1 1 auto; flex-direction: column; align-items: stretch; gap: 7px; padding: 8px 11px; overflow-y: auto; scrollbar-color: #687450 #211f1a; scrollbar-width: thin; }
+.chat-message { max-width: 94%; padding: 7px 8px; border: 1px solid #554b3b; background: #2a261e; overflow-wrap: anywhere; }
+.chat-message.own-message { align-self: flex-end; border-color: #627444; background: #292f22; }
+.chat-meta { margin-bottom: 4px; color: #d7b977; font: 7px var(--mono); letter-spacing: .04em; }
+.chat-text { color: #eee8da; font-size: 10px; line-height: 1.5; white-space: pre-wrap; }
+.chat-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; padding: 0 11px 9px; }
+.chat-form input { min-width: 0; min-height: 34px; padding-inline: 8px; font-size: 10px; }
+.chat-form .button { min-height: 34px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .news-item { position: relative; padding: 13px 0 12px 15px; border-bottom: 1px solid #ffffff0d; }
 .news-item::before { position: absolute; top: 17px; left: 0; width: 5px; height: 5px; border-radius: 50%; background: #d4ae68; content: ""; }
 .news-item.attack::before { background: var(--coral); }
@@ -259,4 +269,273 @@ input:disabled { color: var(--quiet); }
   .game-title-row h1 { font-size: 21px; }
   .room-tag { font-size: 8px; }
   .page-footer { font-size: 7px; }
+}
+
+/* Compact arcade layout: keep the complete game visible without page scrolling. */
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: #111827;
+  background-image:
+    linear-gradient(#ffffff05 1px, transparent 1px),
+    linear-gradient(90deg, #ffffff05 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+body { font-family: var(--sans); }
+.app-shell {
+  width: calc(100% - 32px);
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+.topbar { height: 54px; flex: 0 0 54px; }
+main { min-height: 0; overflow: hidden; }
+.page-footer { min-height: 26px; flex: 0 0 26px; }
+.button, .panel, .auth-card, .board-frame, .news-panel, .board-cell,
+.recent-room, .action-button, input, select {
+  border-radius: 0;
+}
+.button, .panel, .auth-card, .board-frame, .news-panel, .board-cell,
+.recent-room, .action-button {
+  box-shadow: 2px 2px 0 #090e17;
+}
+.button { transition: none; }
+.button:hover:not(:disabled) { transform: none; }
+.brand, .card-kicker, .eyebrow, .quiet-label, .connection,
+.board-topline, .board-legend, .room-tag, .game-subtitle,
+.news-live, .news-meta, .news-footer {
+  font-family: "Press Start 2P", var(--mono);
+}
+.brand { font-size: 10px; }
+.brand-sub { font-family: var(--mono); font-size: 8px; }
+.eyebrow, .card-kicker { font-size: 8px; }
+
+.auth-screen {
+  height: 100%;
+  min-height: 0;
+  padding: 18px min(6vw, 72px);
+  overflow: hidden;
+}
+.auth-card { box-shadow: 4px 4px 0 #090e17; }
+.lobby {
+  height: 100%;
+  min-height: 0;
+  padding: 22px 10px;
+  overflow: hidden;
+}
+.lobby-grid { gap: 12px; }
+.lobby-panel { min-height: 0; padding: 18px; }
+.lobby-panel > .muted { min-height: 0; }
+.recent-section { margin-top: 20px; }
+
+.game-screen {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  flex-direction: column;
+  padding: 10px 0 7px;
+  overflow: hidden;
+}
+.game-header { flex: 0 0 auto; margin-bottom: 10px; }
+.game-title-row h1 { font-family: "Press Start 2P", var(--sans); font-size: 15px; line-height: 1.6; }
+.game-subtitle { font-size: 7px; }
+.game-layout {
+  min-height: 0;
+  flex: 1 1 auto;
+  grid-template-columns: minmax(0, 1fr) minmax(250px, 30%);
+  gap: 10px;
+  overflow: hidden;
+}
+.board-column {
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  gap: 8px;
+  overflow: hidden;
+}
+.board-frame {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  padding: 8px;
+}
+.board-topline { flex: 0 0 auto; padding-bottom: 6px; font-size: 7px; }
+.board-wrap {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.board {
+  width: min(100%, calc(100dvh - 440px));
+  min-width: 0;
+  max-width: 100%;
+  max-height: 100%;
+  aspect-ratio: 1;
+  gap: 2px;
+}
+.board-cell {
+  min-width: 0;
+  min-height: 0;
+  box-shadow: none;
+  image-rendering: pixelated;
+  cursor: crosshair;
+}
+.board-cell:hover { transform: none; }
+.tile-player {
+  width: 100%;
+  height: 100%;
+  border: 2px solid #111827;
+  image-rendering: pixelated;
+}
+.tile-name { font-family: "Press Start 2P", var(--mono); font-size: clamp(4px, .48vw, 7px); }
+.tile-stats { font-size: clamp(4px, .42vw, 6px); }
+.action-panel, .roster-panel { padding: 9px 11px; }
+.action-panel-heading h2, .roster-panel h2 { font-size: 13px; }
+.action-buttons { gap: 5px; margin-top: 8px; }
+.action-button { min-height: 34px; padding: 5px 7px; box-shadow: none; }
+.action-button b { font-size: 9px; }
+.action-button small { margin-top: 2px; font-size: 7px; }
+.action-hint { margin-top: 6px; font-size: 9px; }
+.player-roster {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 3px;
+  max-height: 76px;
+  margin-top: 6px;
+  overflow: hidden;
+}
+.roster-player { min-height: 22px; gap: 5px; padding: 3px; box-shadow: none; }
+.roster-swatch { width: 6px; height: 16px; }
+.roster-name { font-size: 8px; }
+.roster-stats { margin-top: 1px; font-size: 6px; }
+
+.sidebar {
+  min-height: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  gap: 7px;
+  overflow: hidden;
+}
+.news-panel { min-height: 0; grid-row: 1; grid-column: 1 / -1; }
+.news-heading { padding: 10px 11px 0; }
+.news-heading h2 { margin-top: 5px; font-family: "Press Start 2P", var(--sans); font-size: 11px; }
+.news-subtitle { margin: 5px 11px 0; font-size: 9px; }
+.news-feed { max-height: none; padding: 3px 11px; overflow: hidden; }
+.chat-feed { gap: 4px; padding: 4px 11px; }
+.chat-message { padding: 5px 6px; }
+.chat-meta { font-size: 6px; }
+.chat-text { font-size: 9px; }
+.chat-form { gap: 4px; padding: 0 11px 7px; }
+.chat-form input, .chat-form .button { min-height: 29px; }
+.news-item { padding: 7px 0 6px 12px; }
+.news-item::before { top: 11px; width: 4px; height: 4px; }
+.news-message { font-size: 9px; line-height: 1.45; }
+.news-meta { margin-top: 3px; font-size: 6px; }
+.news-footer { padding: 7px 11px; font-size: 6px; }
+.jury-panel, .peace-panel { min-width: 0; padding: 9px; }
+.jury-panel { grid-row: 2; grid-column: 1; }
+.peace-panel { grid-row: 2; grid-column: 2; }
+.jury-heading h2, .peace-panel h2 { font-size: 12px; }
+.jury-panel > .muted, .peace-panel > .muted { font-size: 8px; line-height: 1.5; }
+.jury-list { gap: 3px; margin-top: 6px; }
+.jury-chip { padding: 3px 4px; font-size: 7px; }
+.peace-panel .button { margin-top: 7px; }
+.host-panel { grid-row: 3; grid-column: 1 / -1; }
+.host-panel summary { padding: 8px 10px; }
+.host-panel summary strong { font-size: 10px; }
+.host-tools { padding: 0 9px 9px; }
+.host-tools .button { min-height: 29px; font-size: 9px; }
+.host-tools .fine-print { font-size: 8px; }
+
+@media (max-width: 760px) {
+  .app-shell { width: calc(100% - 16px); }
+  .topbar { height: 46px; flex-basis: 46px; }
+  .page-footer { min-height: 20px; flex-basis: 20px; }
+  .game-screen { padding-top: 6px; }
+  .game-header { margin-bottom: 5px; }
+  .game-title-row h1 { font-size: 11px; }
+  .game-layout { grid-template-columns: minmax(0, 1fr) minmax(116px, 31%); gap: 5px; }
+  .board-column { gap: 5px; }
+  .board-frame { padding: 5px; }
+  .board { width: min(100%, calc(100dvh - 380px)); gap: 1px; }
+  .board-topline { font-size: 6px; }
+  .board-legend { gap: 7px; padding-top: 5px; font-size: 6px; }
+  .action-panel, .roster-panel { padding: 6px; }
+  .action-panel-heading h2, .roster-panel h2 { font-size: 10px; }
+  .action-points { padding: 4px; font-size: 8px; }
+  .action-buttons { gap: 3px; }
+  .action-button { min-height: 28px; gap: 4px; padding: 3px; }
+  .action-icon { font-size: 12px; }
+  .action-button b { font-size: 7px; }
+  .action-button small { font-size: 6px; }
+  .action-hint { font-size: 7px; }
+  .player-roster { grid-template-columns: repeat(4, minmax(0, 1fr)); max-height: 62px; gap: 2px; }
+  .roster-player { min-height: 18px; padding: 2px; }
+  .roster-swatch { height: 13px; }
+  .roster-name { font-size: 6px; }
+  .roster-stats { font-size: 5px; }
+  .sidebar { gap: 4px; }
+  .news-heading { padding: 7px 7px 0; }
+  .news-subtitle { margin-inline: 7px; font-size: 7px; }
+  .news-feed { padding-inline: 7px; }
+  .chat-feed { padding-inline: 7px; }
+  .chat-form { padding-inline: 7px; }
+  .news-message { font-size: 7px; }
+  .chat-text { font-size: 7px; }
+  .news-meta, .news-footer { font-size: 5px; }
+  .jury-panel, .peace-panel { padding: 6px; }
+  .jury-panel > .muted, .peace-panel > .muted { font-size: 7px; }
+  .quiet-label { font-size: 6px; }
+}
+
+@media (max-height: 680px) {
+  .topbar { height: 40px; flex-basis: 40px; }
+  .page-footer { min-height: 17px; flex-basis: 17px; }
+  .auth-screen { display: flex; align-items: center; justify-content: center; padding: 8px; }
+  .auth-screen > .intro-panel { display: none; }
+  .auth-card { width: min(440px, 100%); padding: 16px; }
+  .auth-card h2 { margin-top: 7px; }
+  .auth-tabs { margin: 14px 0; }
+  .field-label { margin-top: 9px; }
+  .auth-card .button-wide { margin-top: 12px; }
+  .lobby { padding: 8px; }
+  .lobby .section-heading { margin-bottom: 8px; }
+  .lobby-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .lobby-panel { padding: 10px; }
+  .lobby-panel h2 { font-size: 17px; }
+  .lobby-panel .muted { font-size: 9px; }
+  .lobby-panel .field-label { margin-top: 8px; }
+  .lobby-panel .button-wide { margin-top: 10px; }
+  .recent-section { margin-top: 8px; }
+  .section-heading.compact { margin-bottom: 5px; }
+  .game-screen { padding-top: 4px; padding-bottom: 3px; }
+  .game-header { margin-bottom: 4px; }
+  .board-column { grid-template-rows: minmax(0, 1fr) auto auto; }
+  .board { width: min(100%, calc(100dvh - 400px)); }
+  .sidebar { grid-template-rows: minmax(0, 1fr) auto auto auto; }
+  .jury-panel { grid-row: 2; grid-column: 1 / -1; }
+  .peace-panel { grid-row: 3; grid-column: 1 / -1; }
+  .host-panel { grid-row: 4; grid-column: 1 / -1; }
+}
+
+@media (max-width: 520px) {
+  .game-title-row h1 { font-size: 9px; }
+  .room-tag, .game-subtitle { font-size: 5px; }
+  .board { width: min(100%, calc(100dvh - 330px)); }
+  .tile-name { font-size: 4px; }
+  .tile-stats { font-size: 4px; }
+  .intro-stats { margin-top: 18px; }
+}
+
+@media (max-height: 520px) {
+  .auth-card { padding: 10px 14px; }
+  .auth-card .fine-print { margin-top: 5px; }
+  .auth-card input { min-height: 34px; }
+  .game-header .back-link { font-size: 8px; }
+  .board-column { grid-template-rows: minmax(0, 1fr) auto auto; }
+  .board { width: min(100%, calc(100dvh - 250px)); }
 }

@@ -8,7 +8,7 @@
     <title>Alliance — Tank Turn Tactics</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&family=Press+Start+2P&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="./styles.css">
   </head>
   <body>
@@ -129,7 +129,7 @@
               <section class="board-frame">
                 <div class="board-topline"><span><span class="live-pulse"></span> LIVE BOARD</span><span id="board-dimensions">20 × 20</span></div>
                 <div class="board-wrap"><div class="board" id="board" role="grid" aria-label="Game board"></div></div>
-                <div class="board-legend"><span><i class="legend-square player-legend"></i>PLAYER</span><span><i class="legend-square tombstone-legend">×</i>ELIMINATED</span><span id="range-legend"><i class="legend-range"></i>IN RANGE</span></div>
+                <div class="board-legend"><span><i class="legend-square player-legend"></i>PLAYER</span><span><i class="legend-square tombstone-legend">×</i>ELIMINATED</span><span id="range-legend"><i class="legend-range"></i>CIRCULAR RANGE</span></div>
               </section>
               <section class="panel action-panel">
                 <div class="action-panel-heading">
@@ -140,7 +140,7 @@
                   <button class="action-button active" data-mode="move" type="button"><span class="action-icon">↗</span><span><b>Move</b><small>1 AP · adjacent tile</small></span></button>
                   <button class="action-button" data-mode="attack" type="button"><span class="action-icon">◎</span><span><b>Shoot</b><small>1 AP · within range</small></span></button>
                   <button class="action-button" data-mode="gift" type="button"><span class="action-icon">⇄</span><span><b>Gift / trade</b><small>Within range · no fee</small></span></button>
-                  <button class="action-button" data-mode="upgrade" type="button"><span class="action-icon">⌁</span><span><b>Upgrade range</b><small>3 AP · +1 range</small></span></button>
+                  <button class="action-button" data-mode="upgrade" type="button"><span class="action-icon">⌁</span><span><b>Upgrade range</b><small>3 AP · +1 · max R7</small></span></button>
                 </div>
                 <div class="action-hint" id="action-hint" aria-live="polite">Choose a highlighted empty tile to move.</div>
                 <div class="gift-controls hidden" id="gift-controls">
@@ -162,10 +162,15 @@
             </div>
             <aside class="sidebar">
               <section class="news-panel">
-                <div class="news-heading"><div><span class="card-kicker">ALLIANCE DISPATCH</span><h2>War room</h2></div><span class="news-live">LIVE</span></div>
-                <p class="news-subtitle">Moves, deals &amp; other news worth watching.</p>
-                <div class="news-feed" id="news-feed" aria-live="polite"><p class="muted">The room is quiet. For now.</p></div>
-                <div class="news-footer">THE WALL REMEMBERS EVERYTHING.</div>
+                <div class="news-heading"><div><span class="card-kicker">ALLIANCE CHANNEL</span><h2>War room chat</h2></div><span class="news-live">LIVE</span></div>
+                <p class="news-subtitle">Player messages only. Moves stay off the wire.</p>
+                <div class="chat-feed" id="chat-feed" aria-live="polite"><p class="muted">No messages yet. Make the first move.</p></div>
+                <form class="chat-form" id="chat-form">
+                  <label class="sr-only" for="chat-input">Message the room</label>
+                  <input id="chat-input" maxlength="300" autocomplete="off" placeholder="Say something to the room…" required>
+                  <button class="button button-primary button-small" id="chat-send-button" type="submit">Send</button>
+                </form>
+                <div class="news-footer">NO MOVE REPORTS. JUST WORDS.</div>
               </section>
               <section class="panel jury-panel">
                 <span class="card-kicker">THE AFTERLIFE</span>

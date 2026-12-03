@@ -24,6 +24,7 @@ import {
   query,
   runTransaction,
   serverTimestamp,
+  setDoc,
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
 const $ = (selector) => document.querySelector(selector);
@@ -35,6 +36,8 @@ const screens = {
 };
 const DAY = 24 * 60 * 60 * 1000;
 const MAIN_ROOM_ID = "main";
+const STARTING_RANGE = 4;
+const MAX_RANGE = STARTING_RANGE + 3;
 const PLAYER_COLORS = [
   "#c7f36b", "#70a5ff", "#ff8c70", "#d4a0ff", "#55d6be",
   "#ffd166", "#ff70a6", "#88d498", "#f79d65", "#8bd3dd",
@@ -47,7 +50,7 @@ let currentUser = null;
 let currentRoomId = null;
 let currentRoom = null;
 let roomUnsubscribe = null;
-let logUnsubscribe = null;
+let chatUnsubscribe = null;
 let lobbyRoomUnsubscribe = null;
 let actionMode = "move";
 let selectedUid = null;
@@ -86,7 +89,7 @@ function friendlyError(error) {
     "auth/invalid-email": "Enter a valid email address.",
     "auth/weak-password": "Choose a password with at least 6 characters.",
     "auth/too-many-requests": "Too many attempts. Wait a little and try again.",
-    "permission-denied": "Firebase denied that action. Check that the Firestore rules from the setup guide are published.",
+    "permission-denied": "Firestore rejected this request. In project tankgame-a2d64, publish firestore.rules under Firestore → Rules. Also confirm you're signed in with a verified @pleasantonusd.net email; after verifying, refresh the page.",
     "unavailable": "Could not reach Firebase. Check your connection and try again.",
   };
   return messages[error?.code] || error?.message || "Something went wrong. Please try again.";
@@ -137,6 +140,10 @@ function distance(a, b) {
   return Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
 }
 
+function withinAttackRange(a, b, range) {
+  return Math.hypot(a.x - b.x, a.y - b.y) <= range;
+}
+
 function occupied(room, x, y, ignoredUid = null) {
   return Object.entries(room.players || {}).some(
     ([uid, player]) => uid !== ignoredUid && player.alive && player.x === x && player.y === y,
@@ -165,22 +172,21 @@ function makePlayer(user, name, room) {
     y: position.y,
     hearts: 3,
     ap: 1,
-    range: 1,
+    range: STARTING_RANGE,
     alive: true,
     peaceVoted: false,
   };
 }
 
-function logReference(roomId) {
-  return doc(collection(db, "rooms", roomId, "logs"));
+function chatReference(roomId) {
+  return doc(collection(db, "rooms", roomId, "chat"));
 }
 
-function logData(message, type = "system") {
+function chatData(text) {
   return {
-    actorUid: currentUser.uid,
-    actorName: currentUser.displayName || currentUser.email.split("@")[0],
-    message,
-    type,
+    authorUid: currentUser.uid,
+    authorName: displayNameFor(currentUser),
+    text,
     createdAt: serverTimestamp(),
   };
 }
@@ -237,12 +243,10 @@ async function createRoom(event) {
     if (!roomName) throw new Error("Give your game a name.");
     const draftRoom = { size, players: {}, tombstones: [] };
     const player = makePlayer(currentUser, displayNameFor(currentUser), draftRoom);
-    const logRef = logReference(roomRef.id);
     await runTransaction(db, async (transaction) => {
       const existing = await transaction.get(roomRef);
       if (existing.exists()) throw new Error("The shared game already exists. Join it from the lobby.");
       transaction.set(roomRef, createRoomState(roomRef.id, roomName, size, player));
-      transaction.set(logRef, logData(`${player.name} started the one shared game on a ${size} × ${size} board.`));
     });
     rememberRoom(roomRef.id);
     await openRoom(roomRef.id);
@@ -258,7 +262,6 @@ async function addPlayerToRoom(roomId, inviteCode = null) {
   if (roomId !== MAIN_ROOM_ID) throw new Error("Alliance has one shared game. Join it from the lobby.");
   const roomRef = doc(db, "rooms", roomId);
   const inviteRef = inviteCode ? doc(db, "invites", inviteCode.toUpperCase()) : null;
-  const logRef = logReference(roomId);
   await runTransaction(db, async (transaction) => {
     const inviteSnapshot = inviteRef ? await transaction.get(inviteRef) : null;
     const roomSnapshot = await transaction.get(roomRef);
@@ -286,7 +289,6 @@ async function addPlayerToRoom(roomId, inviteCode = null) {
       updatedAt: serverTimestamp(),
     });
     if (inviteRef) transaction.update(inviteRef, { usedBy: currentUser.uid });
-    transaction.set(logRef, logData(`${name} joined the board.`));
   });
   rememberRoom(roomId);
   await openRoom(roomId);
@@ -519,10 +521,10 @@ async function checkEmailVerification() {
 
 function stopRoomListeners() {
   roomUnsubscribe?.();
-  logUnsubscribe?.();
+  chatUnsubscribe?.();
   lobbyRoomUnsubscribe?.();
   roomUnsubscribe = null;
-  logUnsubscribe = null;
+  chatUnsubscribe = null;
   lobbyRoomUnsubscribe = null;
 }
 
@@ -546,8 +548,8 @@ async function openRoom(roomId) {
     renderGame();
     processDueDailyDrop().catch((error) => toast(friendlyError(error), true));
   }, (error) => toast(friendlyError(error), true));
-  const logsQuery = query(collection(db, "rooms", roomId, "logs"), orderBy("createdAt", "desc"), limit(35));
-  logUnsubscribe = onSnapshot(logsQuery, (snapshot) => renderNews(snapshot.docs.map((entry) => entry.data())), (error) => toast(friendlyError(error), true));
+  const chatQuery = query(collection(db, "rooms", roomId, "chat"), orderBy("createdAt", "desc"), limit(60));
+  chatUnsubscribe = onSnapshot(chatQuery, (snapshot) => renderChat(snapshot.docs.map((entry) => entry.data())), (error) => toast(friendlyError(error), true));
 }
 
 function backToLobby() {
@@ -559,14 +561,13 @@ function backToLobby() {
   watchLobbyRoom();
 }
 
-function stateForUpdates(room, updates, message, type = "system") {
-  return { updates, message, type };
+function stateForUpdates(updates) {
+  return { updates };
 }
 
 async function mutateRoom(makeChange) {
   if (!currentRoomId || !currentUser) return;
   const roomRef = doc(db, "rooms", currentRoomId);
-  const logRef = logReference(currentRoomId);
   await runTransaction(db, async (transaction) => {
     const snapshot = await transaction.get(roomRef);
     if (!snapshot.exists()) throw new Error("This room no longer exists.");
@@ -574,7 +575,6 @@ async function mutateRoom(makeChange) {
     const change = makeChange(room);
     if (!change) return;
     transaction.update(roomRef, { ...change.updates, updatedAt: serverTimestamp() });
-    transaction.set(logRef, logData(change.message, change.type));
   });
 }
 
@@ -617,9 +617,9 @@ async function movePlayer(x, y) {
         ...room.players,
         [currentUser.uid]: { ...player, x, y, ap: player.ap - 1 },
       };
-      return stateForUpdates(room, {
+      return stateForUpdates({
         players: nextPlayers,
-      }, `${player.name} moved to ${x + 1}, ${y + 1}.`);
+      });
     });
   } catch (error) {
     toast(friendlyError(error), true);
@@ -633,7 +633,7 @@ async function attackPlayer(targetUid) {
       const target = room.players[targetUid];
       if (!target?.alive || targetUid === currentUser.uid) throw new Error("Choose another living player.");
       if (attacker.ap < 1) throw new Error("You need 1 AP to shoot.");
-      if (distance(attacker, target) > attacker.range) throw new Error("That player is outside your range.");
+      if (!withinAttackRange(attacker, target, attacker.range)) throw new Error("That player is outside your range.");
       const hearts = target.hearts - 1;
       const nextPlayers = {
         ...room.players,
@@ -644,11 +644,10 @@ async function attackPlayer(targetUid) {
         ? room.tombstones
         : [...room.tombstones, { x: target.x, y: target.y, name: target.name }];
       const endState = withGameEnd(room, nextPlayers, { tombstones });
-      const ending = endState.status === "completed" ? ` ${nextPlayers[endState.winnerUid]?.name || "No one"} wins.` : "";
-      return stateForUpdates(room, {
+      return stateForUpdates({
         players: nextPlayers,
         ...endState,
-      }, `${attacker.name} hit ${target.name}. ${hearts > 0 ? `${hearts} heart${hearts === 1 ? "" : "s"} left.` : `${target.name} was eliminated and joined the Jury.`}${ending}`, "attack");
+      });
     });
   } catch (error) {
     toast(friendlyError(error), true);
@@ -660,10 +659,11 @@ async function upgradeRange() {
     await mutateRoom((room) => {
       const player = requireLivingPlayer(room);
       if (player.ap < 3) throw new Error("Range upgrades cost 3 AP.");
+      if (player.range >= MAX_RANGE) throw new Error(`Range is already at its maximum of ${MAX_RANGE}.`);
       const nextPlayer = { ...player, ap: player.ap - 3, range: player.range + 1 };
-      return stateForUpdates(room, {
+      return stateForUpdates({
         players: { ...room.players, [currentUser.uid]: nextPlayer },
-      }, `${player.name} upgraded their attack range to ${nextPlayer.range}.`);
+      });
     });
   } catch (error) {
     toast(friendlyError(error), true);
@@ -678,16 +678,14 @@ async function giftPlayer(targetUid) {
       const giver = requireLivingPlayer(room);
       const target = room.players[targetUid];
       if (!target?.alive || targetUid === currentUser.uid) throw new Error("Choose another living player.");
-      if (distance(giver, target) > giver.range) throw new Error("That player is outside your range.");
+      if (!withinAttackRange(giver, target, giver.range)) throw new Error("That player is outside your range.");
       if (!Number.isInteger(amount) || amount < 1) throw new Error("Gift at least 1 point or heart.");
       const nextPlayers = { ...room.players };
-      let message;
       let tombstones = room.tombstones;
       if (giftType === "ap") {
         if (giver.ap < amount) throw new Error(`You only have ${giver.ap} AP to gift.`);
         nextPlayers[currentUser.uid] = { ...giver, ap: giver.ap - amount };
         nextPlayers[targetUid] = { ...target, ap: target.ap + amount };
-        message = `${giver.name} gifted ${amount} AP to ${target.name}.`;
       } else {
         if (giver.hearts < amount) throw new Error(`You only have ${giver.hearts} heart${giver.hearts === 1 ? "" : "s"} to gift.`);
         const giverHearts = giver.hearts - amount;
@@ -697,13 +695,9 @@ async function giftPlayer(targetUid) {
         if (giverHearts === 0) {
           tombstones = [...room.tombstones, { x: giver.x, y: giver.y, name: giver.name }];
         }
-        message = `${giver.name} gifted ${amount} heart${amount === 1 ? "" : "s"} to ${target.name}.${giverHearts === 0 ? ` ${giver.name} joined the Jury.` : ""}`;
       }
       const endState = withGameEnd(room, nextPlayers, { tombstones });
-      if (endState.status === "completed") {
-        message += ` ${nextPlayers[endState.winnerUid]?.name || "No one"} wins.`;
-      }
-      return stateForUpdates(room, { players: nextPlayers, ...endState }, message, "deal");
+      return stateForUpdates({ players: nextPlayers, ...endState });
     });
   } catch (error) {
     toast(friendlyError(error), true);
@@ -727,15 +721,13 @@ async function castJuryVote() {
       juryVotes.votesByUid[currentUser.uid] = targetUid;
       const votesForTarget = Object.values(juryVotes.votesByUid).filter((uid) => uid === targetUid).length;
       let players = room.players;
-      let message = `${voter.name} voted to give ${target.name} +1 AP.`;
       if (votesForTarget % 3 === 0) {
         players = {
           ...room.players,
           [targetUid]: { ...target, ap: target.ap + 1 },
         };
-        message += ` The Jury reached three votes — ${target.name} received +1 bonus AP.`;
       }
-      return stateForUpdates(room, { juryVotes, players }, message, "system");
+      return stateForUpdates({ juryVotes, players });
     });
   } catch (error) {
     toast(friendlyError(error), true);
@@ -745,7 +737,7 @@ async function castJuryVote() {
 async function castPeaceVote() {
   try {
     await mutateRoom((room) => {
-      const player = requireLivingPlayer(room);
+      requireLivingPlayer(room);
       if (!room.worldPeaceEnabled) throw new Error("The host has not enabled a World Peace vote.");
       const votes = new Set(room.worldPeaceVotes || []);
       if (votes.has(currentUser.uid)) throw new Error("You already voted for World Peace.");
@@ -755,9 +747,7 @@ async function castPeaceVote() {
       const updates = done
         ? { worldPeaceVotes, status: "completed", winnerUid: null, completionReason: "world-peace" }
         : { worldPeaceVotes };
-      return stateForUpdates(room, updates, done
-        ? `${player.name} voted for peace. Every living player agreed — the game ends in a shared victory.`
-        : `${player.name} voted for World Peace. ${votes.size} of ${activePlayers(room).length} votes are in.`);
+      return stateForUpdates(updates);
     });
   } catch (error) {
     toast(friendlyError(error), true);
@@ -770,10 +760,10 @@ async function toggleWorldPeace() {
       if (room.hostUid !== currentUser.uid) throw new Error("Only the host can change this setting.");
       if (room.status !== "active") throw new Error("This game has ended.");
       const enabled = !room.worldPeaceEnabled;
-      return stateForUpdates(room, {
+      return stateForUpdates({
         worldPeaceEnabled: enabled,
         worldPeaceVotes: [],
-      }, enabled ? "The host opened a World Peace vote." : "The host closed the World Peace vote.");
+      });
     });
   } catch (error) {
     toast(friendlyError(error), true);
@@ -783,7 +773,6 @@ async function toggleWorldPeace() {
 async function applyDailyDrop(manual = false) {
   if (!currentRoomId || !currentUser) return;
   const roomRef = doc(db, "rooms", currentRoomId);
-  const logRef = logReference(currentRoomId);
   await runTransaction(db, async (transaction) => {
     const snapshot = await transaction.get(roomRef);
     if (!snapshot.exists()) throw new Error("This room no longer exists.");
@@ -804,9 +793,6 @@ async function applyDailyDrop(manual = false) {
     const updates = { players, updatedAt: serverTimestamp() };
     if (!manual) updates.nextDropAt = room.nextDropAt + elapsedDrops * DAY;
     transaction.update(roomRef, updates);
-    transaction.set(logRef, logData(manual
-      ? `${displayNameFor(currentUser)} triggered a host AP drop. Every living player received +1 AP.`
-      : `Daily AP drop: every living player received +${elapsedDrops} AP.`));
   });
 }
 
@@ -843,6 +829,7 @@ function renderBoard() {
   const self = room.players[currentUser.uid];
   board.replaceChildren();
   board.style.gridTemplateColumns = `repeat(${room.size}, minmax(0, 1fr))`;
+  board.style.gridTemplateRows = `repeat(${room.size}, minmax(0, 1fr))`;
   board.setAttribute("aria-rowcount", String(room.size));
   board.setAttribute("aria-colcount", String(room.size));
   const occupants = new Map();
@@ -862,7 +849,7 @@ function renderBoard() {
       cell.setAttribute("aria-label", occupant
         ? `${occupant.player.name}, ${occupant.player.hearts} hearts, ${occupant.player.ap} AP, range ${occupant.player.range}`
         : stone ? `Tombstone: ${stone.name}` : `Empty tile, column ${x + 1}, row ${y + 1}`);
-      if (self?.alive && distance(self, { x, y }) <= self.range) cell.classList.add("in-range");
+      if (self?.alive && withinAttackRange(self, { x, y }, self.range)) cell.classList.add("in-range");
       if (self?.alive && distance(self, { x, y }) === 1 && !occupant && !stone) cell.classList.add("move-range");
       if (occupant?.uid === selectedUid) cell.classList.add("selected-cell");
       if (occupant) {
@@ -997,9 +984,9 @@ function renderActionPanel() {
   $("#action-heading").textContent = aliveAndPlaying ? "Choose an action" : self && !self.alive ? "Your moves are over" : "Spectating";
   const modeHints = {
     move: "Choose an adjacent empty tile, including diagonals.",
-    attack: "Choose a living player highlighted in your range.",
-    gift: "Choose a player in range, then select what to gift.",
-    upgrade: "Spend 3 AP to permanently increase your range.",
+    attack: "Choose a living player inside the circular range.",
+    gift: "Choose a player inside your circular range, then select a gift.",
+    upgrade: `Spend 3 AP for +1 range. Maximum: ${MAX_RANGE}.`,
   };
   $("#action-hint").textContent = modeHints[actionMode];
   $("#action-buttons").classList.toggle("hidden", !aliveAndPlaying);
@@ -1009,35 +996,66 @@ function renderActionPanel() {
     button.disabled = !aliveAndPlaying
       || (mode === "move" && self.ap < 1)
       || (mode === "attack" && self.ap < 1)
-      || (mode === "upgrade" && self.ap < 3);
+      || (mode === "upgrade" && (self.ap < 3 || self.range >= MAX_RANGE));
     button.classList.toggle("active", mode === actionMode);
   });
+  const upgradeDetails = document.querySelector('[data-mode="upgrade"] small');
+  upgradeDetails.textContent = self?.range >= MAX_RANGE
+    ? `MAX RANGE · R${MAX_RANGE}`
+    : `3 AP · +1 · max R${MAX_RANGE}`;
+  if (actionMode === "upgrade" && self?.range >= MAX_RANGE) {
+    $("#action-hint").textContent = `Your attack range is maxed out at ${MAX_RANGE}.`;
+  }
   renderJuryControls();
   renderPeace();
 }
 
-function renderNews(logs) {
-  const feed = $("#news-feed");
+function renderChat(messages) {
+  const feed = $("#chat-feed");
   feed.replaceChildren();
-  if (!logs.length) {
+  if (!messages.length) {
     const empty = document.createElement("p");
     empty.className = "muted";
-    empty.textContent = "The room is quiet. For now.";
+    empty.textContent = "No messages yet. Make the first move.";
     feed.append(empty);
     return;
   }
-  for (const entry of logs) {
+  for (const entry of [...messages].reverse()) {
     const item = document.createElement("article");
-    item.className = `news-item ${entry.type || "system"}`;
-    const message = document.createElement("div");
-    message.className = "news-message";
-    message.textContent = entry.message;
+    item.className = `chat-message${entry.authorUid === currentUser.uid ? " own-message" : ""}`;
     const meta = document.createElement("div");
-    meta.className = "news-meta";
+    meta.className = "chat-meta";
     const timestamp = entry.createdAt?.toDate?.();
-    meta.textContent = `${entry.actorName || "GAME SYSTEM"}${timestamp ? ` · ${timestamp.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}`;
-    item.append(message, meta);
+    meta.textContent = `${entry.authorName || "PLAYER"}${timestamp ? ` · ${timestamp.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}`;
+    const body = document.createElement("div");
+    body.className = "chat-text";
+    body.textContent = entry.text;
+    item.append(meta, body);
     feed.append(item);
+  }
+  feed.scrollTop = feed.scrollHeight;
+}
+
+async function sendChatMessage(event) {
+  event.preventDefault();
+  if (!currentRoomId || !currentUser) return;
+  const input = $("#chat-input");
+  const text = input.value.trim();
+  if (!text) return;
+  if (text.length > 300) {
+    toast("Chat messages can be up to 300 characters.", true);
+    return;
+  }
+  const button = $("#chat-send-button");
+  button.disabled = true;
+  try {
+    await setDoc(chatReference(currentRoomId), chatData(text));
+    input.value = "";
+  } catch (error) {
+    toast(friendlyError(error), true);
+  } finally {
+    button.disabled = false;
+    input.focus();
   }
 }
 
@@ -1117,6 +1135,7 @@ function bindEvents() {
   $("#login-tab").addEventListener("click", () => setAuthMode("login"));
   $("#signup-tab").addEventListener("click", () => setAuthMode("signup"));
   $("#auth-form").addEventListener("submit", submitAuth);
+  $("#chat-form").addEventListener("submit", sendChatMessage);
   $("#create-room-form").addEventListener("submit", createRoom);
   $("#join-room-form").addEventListener("submit", joinRoom);
   $("#sign-out-button").addEventListener("click", () => signOut(auth).catch((error) => toast(friendlyError(error), true)));

@@ -66,10 +66,16 @@ service cloud.firestore {
       allow delete: if districtVerified() && request.auth.uid == resource.data.createdBy;
     }
 
-    match /rooms/{roomId}/logs/{logId} {
+    match /rooms/{roomId}/chat/{messageId} {
       allow read: if roomMember(roomId);
-      allow create: if roomMemberAfter(roomId)
-        && request.resource.data.actorUid == request.auth.uid;
+      allow create: if roomMember(roomId)
+        && request.resource.data.authorUid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['authorUid', 'authorName', 'text', 'createdAt'])
+        && request.resource.data.authorName is string
+        && request.resource.data.authorName.size() <= 24
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0
+        && request.resource.data.text.size() <= 300;
       allow update, delete: if false;
     }
   }

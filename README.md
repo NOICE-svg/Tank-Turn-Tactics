@@ -24,17 +24,25 @@ The app already has the web config for project `tankgame-a2d64` in `firebase-con
 
 The site uses Firebase's browser ES modules from Google's CDN. GitHub Pages serves these static files directly; opening `index.html` as a `file://` URL is not supported. Firebase Hosting is an optional alternative host, not an additional setup requirement.
 
+### If you see “Firebase denied that action”
+
+1. In the Firebase Console, confirm you have selected project **`tankgame-a2d64`**.
+2. Open **Build → Firestore Database → Rules**. Replace the rules with this repository's complete `firestore.rules` file and click **Publish**. Wait for the console to confirm the rules are published; do not switch to test mode or add a broad `allow read, write: if true` rule.
+3. In **Build → Authentication → Sign-in method**, confirm **Email/Password** is enabled.
+4. Sign in with an email ending in **`@pleasantonusd.net`**. Open the verification email's link, return to the game, and click **I've verified — continue**. If the email was verified in another tab, refresh the game page or sign out and back in so Firebase refreshes the account's verification status.
+5. If it still fails, open the browser developer tools (**F12 → Console**) and check the Firebase error. Make sure `firebase-config.js` points at project `tankgame-a2d64` and that the browser is online.
+
 ## Start playing
 
 - Create an account with a `@pleasantonusd.net` email, password (at least six characters), and display name. The game sends a Firebase verification email; open its link and choose **I've verified — continue** before joining. Unverified accounts cannot read or change game data. Sign-in persists on that device.
 - There is exactly one shared game, on a 20 × 20 board, with a maximum of 20 players. The first verified player starts it and becomes host; everyone else joins that same board. The game cannot be deleted or replaced from the app.
 - The host can use **Host tools → Generate invite code** to make a one-time code. A new player can enter it while signing up; the code is claimed after their email is verified. Players can also join the shared board from the lobby without a code.
-- Everyone starts on a random free tile with 3 hearts, 1 AP, and range 1. Click an action, then a board square or target as prompted. Movement and attack range include diagonals (Chebyshev distance); one range unit is one square in any direction.
+- Everyone starts on a random free tile with 3 hearts, 1 AP, and range 4. Click an action, then a board square or target as prompted. Movement includes diagonal neighbors; attack range is a circle. Range upgrades cost 3 AP and add up to 3 extra range, for a maximum of 7.
 - Moving and shooting cost 1 AP. A range upgrade costs 3 AP. Gifts transfer the selected AP or hearts themselves, with no extra AP fee. A heart gift can eliminate its giver.
 - Every day at **00:00 UTC**, each living player receives +1 AP. Hosts can use **Trigger daily +1 AP drop** to test or change the pace; manual drops do not move the UTC timer.
 - Eliminated players become tombstones and join the Jury. Each gets one vote per UTC day; every third Jury vote for the same living player awards that player +1 AP.
 - The last living player wins. The host can enable a World Peace vote; when every living player agrees, the game ends in a shared victory.
-- The board and Alliance Dispatch update live for everyone in a room.
+- The board and War Room chat update live for everyone in a room. Moves and other game actions are not posted to chat; players can still see the shared board.
 
 ## Important trust and privacy notes
 
