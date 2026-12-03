@@ -185,7 +185,7 @@ function chatReference(roomId) {
 function chatData(text) {
   return {
     authorUid: currentUser.uid,
-    authorName: displayNameFor(currentUser),
+    authorName: displayNameFor(currentUser).slice(0, 24),
     text,
     createdAt: serverTimestamp(),
   };
@@ -1052,7 +1052,9 @@ async function sendChatMessage(event) {
     await setDoc(chatReference(currentRoomId), chatData(text));
     input.value = "";
   } catch (error) {
-    toast(friendlyError(error), true);
+    toast(error?.code === "permission-denied"
+      ? "Chat is writable for joined players. Publish the latest firestore.rules from this repository in Firebase, then reload the game."
+      : friendlyError(error), true);
   } finally {
     button.disabled = false;
     input.focus();
